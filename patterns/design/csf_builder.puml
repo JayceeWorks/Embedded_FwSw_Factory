@@ -1,0 +1,92 @@
+@startuml csf_builder_structure
+!pragma layout smetana
+title Builder - structure
+hide empty members
+
+class "Client" as Client <<director>>
+
+class "csf_frame_builder_t" as Builder <<builder>> {
+  {field} address : uint8_t
+  {field} command : uint8_t
+  {field} payload : uint8_t[CSF_FRAME_MAX_PAYLOAD]
+  {field} payload_len : size_t
+  {field} checksum : const csf_checksum_strategy_t *
+  {field} error : csf_status_t
+  --
+  {method} csf_frame_builder_init(builder) : csf_frame_builder_t *
+  {method} csf_frame_builder_address(builder, address) : csf_frame_builder_t *
+  {method} csf_frame_builder_command(builder, command) : csf_frame_builder_t *
+  {method} csf_frame_builder_payload(builder, data, len) : csf_frame_builder_t *
+  {method} csf_frame_builder_checksum(builder, strategy) : csf_frame_builder_t *
+  {method} csf_frame_builder_build(builder, out, out_size, out_len) : csf_status_t
+}
+
+class "Serial frame (bytes in out)" as Frame <<product>> {
+  {field} start : 0x02
+  {field} address : 1 byte
+  {field} command : 1 byte
+  {field} length : 1 byte
+  {field} payload : 0 to 64 bytes
+  {field} checksum : 2 bytes, big-endian
+}
+
+class "csf_checksum_strategy_t" as Strategy <<strategy>>
+
+Client --> Builder : configures
+Builder ..> Frame : writes
+Builder --> Strategy : checksum
+
+note bottom of Frame
+  The checksum covers address, command,
+  length and payload.
+end note
+@enduml
+
+@startuml csf_builder_build
+title Builder - building a frame
+participant Client
+participant "csf_frame_builder_t" as Builder
+participant "csf_checksum_strategy_t" as Strategy
+
+Client -> Builder : csf_frame_builder_init(builder)
+note right of Builder : Defaults: address 0, command 0,\nempty payload, CRC-16
+Builder --> Client : builder
+Client -> Builder : csf_frame_builder_address(builder, address)
+Builder --> Client : builder
+Client -> Builder : csf_frame_builder_command(builder, command)
+Builder --> Client : builder
+
+loop for each piece of payload
+  Client -> Builder : csf_frame_builder_payload(builder, data, len)
+  note right of Builder
+    Only the first error is kept:
+    CSF_ERR_NULL if data is missing,
+    CSF_ERR_FULL if it does not fit.
+  end note
+  Builder --> Client : builder
+end
+
+opt different checksum wanted
+  Client -> Builder : csf_frame_builder_checksum(builder, strategy)
+  Builder --> Client : builder
+end
+
+Client -> Builder : csf_frame_builder_build(builder, out, out_size, out_len)
+alt builder, out or out_len is NULL
+  Builder --> Client : CSF_ERR_NULL
+else an earlier step failed
+  Builder --> Client : the remembered error
+else out is too small
+  Builder --> Client : CSF_ERR_RANGE
+else frame can be written
+  Builder -> Builder : write start, address, command, length, payload
+  Builder -> Strategy : csf_checksum(checksum, out + 1, payload_len + 3, &checksum)
+  Strategy --> Builder : status
+  alt checksum failed
+    Builder --> Client : that status
+  else checksum computed
+    Builder -> Builder : append checksum, set *out_len
+    Builder --> Client : CSF_OK
+  end
+end
+@enduml

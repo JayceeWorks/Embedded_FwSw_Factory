@@ -1,0 +1,67 @@
+@startuml csf_state_machine_structure
+!pragma layout smetana
+title State machine - structure
+hide empty members
+
+class "Client" as Client
+
+class "csf_state_machine_t" as Machine <<context>> {
+  {field} table : const csf_transition_t *
+  {field} table_len : size_t
+  {field} state : int
+  {field} ctx : void *
+  --
+  {method} csf_state_machine_init(machine, table, table_len, initial_state, ctx) : csf_status_t
+  {method} csf_state_machine_dispatch(machine, event) : csf_status_t
+}
+
+class "csf_transition_t" as Transition <<table row>> {
+  {field} from : int
+  {field} event : int
+  {field} to : int
+  {field} guard : bool (*)(void *ctx)
+  {field} action : void (*)(void *ctx)
+}
+
+class "User context" as Context <<user type>>
+
+Client --> Machine : dispatches events
+Machine o-- "0..*" Transition : table
+Machine --> Context : ctx
+Transition ..> Context : guard and action use
+
+note bottom of Transition
+  guard and action are optional.
+  The table is not copied and must outlive the machine.
+end note
+@enduml
+
+@startuml csf_state_machine_dispatch
+title State machine - csf_state_machine_dispatch(machine, event)
+start
+if (machine is NULL?) then (yes)
+  :return CSF_ERR_NULL;
+  stop
+else (no)
+endif
+:result = CSF_ERR_NOT_FOUND;
+while (more rows in the table?) is (yes)
+  if (from == state and event matches?) then (yes)
+    if (guard is set and returns false?) then (yes)
+      :result = CSF_ERR_REJECTED;
+    else (no)
+      if (action is set?) then (yes)
+        :action(ctx);
+      else (no)
+      endif
+      :state = to;
+      :return CSF_OK;
+      stop
+    endif
+  else (no)
+  endif
+endwhile (no)
+:return result;
+note right: The state is unchanged
+stop
+@enduml

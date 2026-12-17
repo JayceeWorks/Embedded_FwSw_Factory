@@ -1,0 +1,15 @@
+add_library(csf_test STATIC framework/csf_test.c)
+target_include_directories(csf_test PUBLIC framework)
+target_link_libraries(csf_test PRIVATE csf_options)
+
+# Every tests/<group>/test_*.c becomes its own executable and CTest entry.
+foreach(group utils patterns)
+  file(GLOB test_sources CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/${group}/test_*.c)
+  foreach(src ${test_sources})
+    get_filename_component(name ${src} NAME_WE)
+    add_executable(${name} ${src})
+    target_link_libraries(${name} PRIVATE csf_patterns csf_utils csf_test csf_options)
+    add_test(NAME ${group}.${name} COMMAND ${name})
+    set_tests_properties(${group}.${name} PROPERTIES LABELS ${group} TIMEOUT 30)
+  endforeach()
+endforeach()

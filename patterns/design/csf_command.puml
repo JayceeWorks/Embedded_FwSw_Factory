@@ -1,0 +1,89 @@
+@startuml csf_command_structure
+!pragma layout smetana
+title Command - structure
+hide empty members
+
+class "Client" as Client
+
+class "csf_command_history_t" as History <<invoker>> {
+  {field} commands : csf_vector_t
+  {field} done : size_t
+  --
+  {method} csf_command_history_init(history) : csf_status_t
+  {method} csf_command_history_free(history) : void
+  {method} csf_command_execute(history, command) : csf_status_t
+  {method} csf_command_undo(history) : csf_status_t
+  {method} csf_command_redo(history) : csf_status_t
+}
+
+class "csf_command_t" as Command <<command>> {
+  {field} execute : csf_status_t (*)(void *receiver, int arg)
+  {field} undo : csf_status_t (*)(void *receiver, int arg)
+  {field} receiver : void *
+  {field} arg : int
+}
+
+class "Receiver" as Receiver <<user type>>
+
+Client --> History : execute, undo, redo
+Client ..> Command : creates
+History *-- "0..*" Command : copies in commands
+Command --> Receiver : receiver
+
+note bottom of History
+  Commands before index done have been executed.
+  Commands from index done onwards can be redone.
+end note
+@enduml
+
+@startuml csf_command_undo_redo
+title Command - execute, undo and redo
+participant Client
+participant "csf_command_history_t" as History
+participant "csf_command_t" as Command
+participant Receiver
+
+== Execute ==
+Client -> History : csf_command_execute(history, command)
+note right of History
+  Returns CSF_ERR_NULL if an argument, execute or undo is NULL.
+  Memory is reserved first, because a command that
+  cannot be recorded could not be undone.
+end note
+History -> Command : execute(receiver, arg)
+Command -> Receiver : change state
+Command --> History : status
+alt status is CSF_OK
+  History -> History : drop commands that could be redone
+  History -> History : store a copy of command, done++
+end
+History --> Client : status
+
+== Undo ==
+Client -> History : csf_command_undo(history)
+alt done is 0
+  History --> Client : CSF_ERR_EMPTY
+else
+  History -> Command : undo(receiver, arg) on commands[done - 1]
+  Command -> Receiver : restore state
+  Command --> History : status
+  opt status is CSF_OK
+    History -> History : done--
+  end
+  History --> Client : status
+end
+
+== Redo ==
+Client -> History : csf_command_redo(history)
+alt no command at index done
+  History --> Client : CSF_ERR_EMPTY
+else
+  History -> Command : execute(receiver, arg) on commands[done]
+  Command -> Receiver : change state
+  Command --> History : status
+  opt status is CSF_OK
+    History -> History : done++
+  end
+  History --> Client : status
+end
+@enduml

@@ -1,0 +1,66 @@
+@startuml csf_adapter_structure
+!pragma layout smetana
+title Adapter - structure
+hide empty members
+
+class "csf_thermometer_t" as Target <<target>> {
+  {field} read_millicelsius : csf_status_t (*)(void *self, int32_t *out)
+  {field} self : void *
+  --
+  {method} csf_thermometer_read(thermometer, out) : csf_status_t
+}
+
+class "csf_fahrenheit_adapter_t" as Adapter <<adapter>> {
+  {field} read : csf_fahrenheit_read_fn
+  {field} device : void *
+  --
+  {method} csf_fahrenheit_adapter_init(adapter, read, device) : csf_thermometer_t
+  {method} -fahrenheit_read(self, out) : csf_status_t
+}
+
+class "csf_fahrenheit_read_fn" as Adaptee <<adaptee, function pointer>> {
+  {method} int (*)(void *device, int *tenths_fahrenheit)
+}
+
+class "Client" as Client
+
+Client --> Target : reads millicelsius
+Target --> Adapter : self
+Adapter --> Adaptee : read
+
+note bottom of Adapter
+  The returned csf_thermometer_t points to the adapter,
+  so the adapter must outlive it.
+end note
+@enduml
+
+@startuml csf_adapter_read
+title Adapter - reading a temperature
+participant Client
+participant "csf_thermometer_t" as Target
+participant "csf_fahrenheit_adapter_t" as Adapter
+participant "Fahrenheit driver" as Driver
+
+Client -> Adapter : csf_fahrenheit_adapter_init(adapter, read, device)
+Adapter --> Client : csf_thermometer_t {fahrenheit_read, adapter}
+
+Client -> Target : csf_thermometer_read(thermometer, out)
+alt thermometer, read_millicelsius or out is NULL
+  Target --> Client : CSF_ERR_NULL
+else arguments are valid
+  Target -> Adapter : fahrenheit_read(self, out)
+  alt no driver function
+    Adapter --> Target : CSF_ERR_NULL
+  else driver function is set
+    Adapter -> Driver : read(device, &tenths)
+    Driver --> Adapter : 0, or non-zero on failure
+    alt driver failed
+      Adapter --> Target : CSF_ERR_REJECTED
+    else driver succeeded
+      Adapter -> Adapter : *out = (tenths - 320) * 500 / 9
+      Adapter --> Target : CSF_OK
+    end
+  end
+  Target --> Client : status
+end
+@enduml

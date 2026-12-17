@@ -1,0 +1,77 @@
+@startuml csf_observer_structure
+!pragma layout smetana
+title Observer - structure
+hide empty members
+
+class "Client" as Client
+
+class "csf_subject_t" as Subject <<subject>> {
+  {field} observers : csf_observer_t[CSF_SUBJECT_MAX_OBSERVERS]
+  --
+  {method} csf_subject_init(subject) : void
+  {method} csf_subject_attach(subject, notify, ctx) : csf_status_t
+  {method} csf_subject_detach(subject, notify, ctx) : csf_status_t
+  {method} csf_subject_notify(subject, event, data) : size_t
+  {method} -find(subject, notify, ctx) : csf_observer_t *
+}
+
+class "csf_observer_t" as Observer <<observer>> {
+  {field} notify : void (*)(void *ctx, int event, const void *data)
+  {field} ctx : void *
+}
+
+class "Callback context" as Context <<user type>>
+
+Client --> Subject : attaches, notifies
+Subject *-- "8" Observer : slots
+Observer --> Context : ctx
+
+note bottom of Observer
+  The pair (notify, ctx) identifies an observer.
+  notify is NULL in a free slot.
+end note
+@enduml
+
+@startuml csf_observer_notify
+title Observer - attach, notify and detach
+participant Client
+participant "csf_subject_t" as Subject
+participant "Observer callback" as Observer
+
+== Attach ==
+Client -> Subject : csf_subject_attach(subject, notify, ctx)
+alt subject or notify is NULL
+  Subject --> Client : CSF_ERR_NULL
+else same (notify, ctx) is already attached
+  Subject --> Client : CSF_ERR_EXISTS
+else all 8 slots are used
+  Subject --> Client : CSF_ERR_FULL
+else
+  Subject -> Subject : fill a free slot
+  Subject --> Client : CSF_OK
+end
+
+== Notify ==
+Client -> Subject : csf_subject_notify(subject, event, data)
+loop for each used slot
+  Subject -> Observer : notify(ctx, event, data)
+  opt observer no longer wants events
+    Observer -> Subject : csf_subject_detach(subject, notify, ctx)
+    Subject --> Observer : CSF_OK
+  end
+  Observer --> Subject
+end
+Subject --> Client : number of observers called
+note right of Subject : The order is not guaranteed.\nReturns 0 if subject is NULL.
+
+== Detach ==
+Client -> Subject : csf_subject_detach(subject, notify, ctx)
+alt subject or notify is NULL
+  Subject --> Client : CSF_ERR_NULL
+else not attached
+  Subject --> Client : CSF_ERR_NOT_FOUND
+else
+  Subject -> Subject : clear the slot
+  Subject --> Client : CSF_OK
+end
+@enduml

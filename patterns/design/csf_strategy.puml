@@ -1,0 +1,59 @@
+@startuml csf_strategy_structure
+!pragma layout smetana
+title Strategy - structure
+hide empty members
+
+class "Client" as Client <<context>>
+
+class "csf_checksum_strategy_t" as Strategy <<strategy>> {
+  {field} name : const char *
+  {field} compute : uint16_t (*)(const uint8_t *data, size_t len)
+  --
+  {method} csf_checksum(strategy, data, len, out) : csf_status_t
+}
+
+object "CSF_CHECKSUM_SUM8" as Sum8 {
+  name = "sum8"
+  compute = sum8
+}
+
+object "CSF_CHECKSUM_XOR8" as Xor8 {
+  name = "xor8"
+  compute = xor8
+}
+
+object "CSF_CHECKSUM_CRC16" as Crc16 {
+  name = "crc16"
+  compute = crc16
+}
+
+class "csf_frame_builder_t" as Builder <<builder>>
+
+Client --> Strategy : selects
+Builder --> Strategy : checksum
+Strategy <.. Sum8 : instance of
+Strategy <.. Xor8 : instance of
+Strategy <.. Crc16 : instance of
+
+note bottom of Crc16
+  CRC-16/CCITT-FALSE:
+  polynomial 0x1021, initial value 0xFFFF
+end note
+@enduml
+
+@startuml csf_strategy_compute
+title Strategy - computing a checksum
+participant Client
+participant "csf_checksum()" as Checksum
+participant "Selected strategy" as Strategy
+
+Client -> Client : choose SUM8, XOR8 or CRC16
+Client -> Checksum : csf_checksum(strategy, data, len, out)
+alt strategy, compute or out is NULL, or data is NULL with len > 0
+  Checksum --> Client : CSF_ERR_NULL
+else
+  Checksum -> Strategy : compute(data, len)
+  Strategy --> Checksum : uint16_t value
+  Checksum --> Client : CSF_OK, value in *out
+end
+@enduml

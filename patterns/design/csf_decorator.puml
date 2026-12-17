@@ -1,0 +1,75 @@
+@startuml csf_decorator_structure
+!pragma layout smetana
+title Decorator - structure
+hide empty members
+
+abstract class "csf_writer_t" as Writer <<component>> {
+  {field} write : csf_status_t (*)(csf_writer_t *self, const char *data, size_t len)
+  --
+  {method} csf_writer_write(writer, data, len) : csf_status_t
+}
+
+class "csf_buffer_writer_t" as Buffer <<concrete component>> {
+  {field} base : csf_writer_t
+  {field} buffer : char *
+  {field} size : size_t
+  {field} len : size_t
+  --
+  {method} csf_buffer_writer_init(writer, buffer, size) : csf_writer_t *
+}
+
+class "csf_upper_writer_t" as Upper <<decorator>> {
+  {field} base : csf_writer_t
+  {field} inner : csf_writer_t *
+  --
+  {method} csf_upper_writer_init(writer, inner) : csf_writer_t *
+}
+
+class "csf_counting_writer_t" as Counting <<decorator>> {
+  {field} base : csf_writer_t
+  {field} inner : csf_writer_t *
+  {field} bytes : size_t
+  --
+  {method} csf_counting_writer_init(writer, inner) : csf_writer_t *
+}
+
+Writer <|-- Buffer
+Writer <|-- Upper
+Writer <|-- Counting
+Upper --> Writer : inner
+Counting --> Writer : inner
+
+note bottom of Buffer
+  Inheritance in C: base is the first member,
+  so a csf_writer_t * can be cast to the concrete type.
+end note
+@enduml
+
+@startuml csf_decorator_write
+title Decorator - example stack: counting, then upper case, then buffer
+participant Client
+participant "csf_counting_writer_t" as Counting
+participant "csf_upper_writer_t" as Upper
+participant "csf_buffer_writer_t" as Buffer
+
+note over Counting, Buffer : Each call goes through csf_writer_write, which returns\nCSF_ERR_NULL if the writer or data is NULL.
+
+Client -> Counting : write(data, len)
+Counting -> Upper : write(data, len)
+loop for each chunk of up to 32 bytes
+  Upper -> Upper : convert a-z to A-Z
+  Upper -> Buffer : write(chunk, n)
+  alt chunk does not fit
+    Buffer --> Upper : CSF_ERR_FULL
+    note right of Upper : Stops here. Earlier chunks\nstay in the buffer.
+  else chunk fits
+    Buffer -> Buffer : append chunk and terminator
+    Buffer --> Upper : CSF_OK
+  end
+end
+Upper --> Counting : status
+opt status is CSF_OK
+  Counting -> Counting : bytes += len
+end
+Counting --> Client : status
+@enduml

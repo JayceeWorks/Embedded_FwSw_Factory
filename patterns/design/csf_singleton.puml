@@ -1,0 +1,62 @@
+@startuml csf_singleton_structure
+!pragma layout smetana
+title Singleton - structure
+hide empty members
+
+class "Client" as Client
+
+class "csf_config_t" as Config <<singleton, opaque>> {
+  {field} -name : char[CSF_CONFIG_NAME_SIZE]
+  {field} -verbosity : int
+  --
+  {method} csf_config_instance() : csf_config_t *
+  {method} csf_config_set_name(config, name) : csf_status_t
+  {method} csf_config_name(config) : const char *
+  {method} csf_config_set_verbosity(config, verbosity) : void
+  {method} csf_config_verbosity(config) : int
+  {method} csf_config_reset() : void
+}
+
+class "csf_singleton.c" as Module <<file scope>> {
+  {field} -s_instance : static csf_config_t
+  {field} -s_initialised : static bool
+}
+
+Client --> Config : uses through csf_config_instance()
+Module *-- "1" Config : s_instance
+
+note bottom of Config
+  The struct is defined only in csf_singleton.c,
+  so no other file can create an instance.
+end note
+@enduml
+
+@startuml csf_singleton_access
+title Singleton - first and later access
+participant Client
+participant "csf_singleton.c" as Module
+participant "s_instance" as Instance
+
+== First access ==
+Client -> Module : csf_config_instance()
+note right of Module : Not locked: make this first call\nbefore starting threads.
+Module -> Module : s_initialised is false
+Module -> Instance : csf_config_reset(): name "default", verbosity 1
+Module -> Module : s_initialised = true
+Module --> Client : &s_instance
+
+== Later access ==
+Client -> Module : csf_config_instance()
+Module --> Client : &s_instance (same pointer)
+
+== Change the name ==
+Client -> Module : csf_config_set_name(config, name)
+alt config or name is NULL
+  Module --> Client : CSF_ERR_NULL
+else name does not fit in 32 bytes with its terminator
+  Module --> Client : CSF_ERR_RANGE, old name kept
+else
+  Module -> Instance : copy name
+  Module --> Client : CSF_OK
+end
+@enduml

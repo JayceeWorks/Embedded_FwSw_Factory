@@ -1,0 +1,35 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    { "name": "gcc-debug", "inherits": "base", "cacheVariables": { "CMAKE_C_COMPILER": "gcc" } },
+    { "name": "gcc-release", "inherits": "gcc-debug", "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } },
+    { "name": "gcc-coverage", "inherits": "gcc-debug", "cacheVariables": { "CSF_ENABLE_COVERAGE": "ON" } },
+    { "name": "clang-debug", "inherits": "base", "cacheVariables": { "CMAKE_C_COMPILER": "clang" } },
+    { "name": "msvc-debug", "inherits": "base", "cacheVariables": { "CMAKE_C_COMPILER": "cl" } },
+    { "name": "msvc-asan", "inherits": "msvc-debug", "cacheVariables": { "CSF_ENABLE_ASAN": "ON" } }
+  ],
+  "buildPresets": [
+    { "name": "gcc-debug", "configurePreset": "gcc-debug" },
+    { "name": "gcc-release", "configurePreset": "gcc-release" },
+    { "name": "gcc-coverage", "configurePreset": "gcc-coverage" },
+    { "name": "clang-debug", "configurePreset": "clang-debug" },
+    { "name": "msvc-debug", "configurePreset": "msvc-debug" },
+    { "name": "msvc-asan", "configurePreset": "msvc-asan" }
+  ],
+  "testPresets": [
+    { "name": "base", "hidden": true, "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } },
+    { "name": "gcc-debug", "inherits": "base", "configurePreset": "gcc-debug" },
+    { "name": "gcc-release", "inherits": "base", "configurePreset": "gcc-release" },
+    { "name": "gcc-coverage", "inherits": "base", "configurePreset": "gcc-coverage" },
+    { "name": "clang-debug", "inherits": "base", "configurePreset": "clang-debug" },
+    { "name": "msvc-debug", "inherits": "base", "configurePreset": "msvc-debug" },
+    { "name": "msvc-asan", "inherits": "base", "configurePreset": "msvc-asan" }
+  ]
+}

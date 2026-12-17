@@ -1,0 +1,84 @@
+@startuml csf_factory_structure
+!pragma layout smetana
+title Factory - structure
+hide empty members
+
+class "Client" as Client
+
+class "csf_factory_t" as Factory <<factory>> {
+  {field} products : csf_factory_product_t[CSF_FACTORY_MAX_PRODUCTS]
+  {field} count : size_t
+  --
+  {method} csf_factory_init(factory) : void
+  {method} csf_factory_register(factory, product) : csf_status_t
+  {method} csf_factory_create(factory, name, arg, out) : csf_status_t
+  {method} csf_factory_destroy(factory, name, object) : csf_status_t
+  {method} -find(factory, name) : const csf_factory_product_t *
+}
+
+class "csf_factory_product_t" as Product <<creator>> {
+  {field} name : const char *
+  {field} create : void *(*)(const void *arg)
+  {field} destroy : void (*)(void *object)
+}
+
+class "Object" as Object <<product, user type>>
+
+Client --> Factory : creates by name
+Factory *-- "0..16" Product : products
+Product ..> Object : creates and destroys
+
+note bottom of Product
+  name is not copied and must outlive the factory.
+end note
+@enduml
+
+@startuml csf_factory_lifecycle
+title Factory - register, create and destroy
+participant Client
+participant "csf_factory_t" as Factory
+participant "csf_factory_product_t" as Product
+
+== Register ==
+Client -> Factory : csf_factory_register(factory, product)
+alt an argument or product member is NULL
+  Factory --> Client : CSF_ERR_NULL
+else name is already registered
+  Factory --> Client : CSF_ERR_EXISTS
+else 16 products are already registered
+  Factory --> Client : CSF_ERR_FULL
+else
+  Factory -> Factory : store a copy of product
+  Factory --> Client : CSF_OK
+end
+
+== Create ==
+Client -> Factory : csf_factory_create(factory, name, arg, &object)
+note right of Factory : CSF_ERR_NULL if factory, name or out is NULL
+Factory -> Factory : find(factory, name)
+alt name is not registered
+  Factory --> Client : CSF_ERR_NOT_FOUND
+else
+  Factory -> Product : create(arg)
+  alt creation failed
+    Product --> Factory : NULL
+    Factory --> Client : CSF_ERR_NOMEM
+  else
+    Product -> Object ** : allocate and set up
+    Product --> Factory : object
+    Factory --> Client : CSF_OK, object in *out
+  end
+end
+
+== Destroy ==
+Client -> Factory : csf_factory_destroy(factory, name, object)
+note right of Factory : CSF_ERR_NULL if any argument is NULL.\nname must be the one used to create the object.
+Factory -> Factory : find(factory, name)
+alt name is not registered
+  Factory --> Client : CSF_ERR_NOT_FOUND
+else
+  Factory -> Product : destroy(object)
+  Product -> Object : release
+  Factory --> Client : CSF_OK
+end
+@enduml
